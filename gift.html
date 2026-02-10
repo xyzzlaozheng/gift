@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>年会抽奖系统</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: "Microsoft YaHei", Arial, sans-serif;
+    background: linear-gradient(135deg, #ffecd2, #fcb69f);
+    text-align: center;
+    padding: 20px;
+}
+
+h1 { font-size: 6vw; }
+
+#result {
+    font-size: 30vw;
+    color: #e74c3c;
+    font-weight: bold;
+    margin: 20px 0;
+}
+
+.buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 20px 0;
+}
+
+button {
+    padding: 16px 0;
+    font-size: 4.5vw;
+    border: none;
+    border-radius: 10px;
+    background-color: #3498db; /* 默认蓝色 */
+    color: #fff;
+}
+
+button.running {
+    background-color: #e74c3c; /* 抽奖中红色 */
+}
+
+button:disabled {
+    background-color: #aaa; /* 禁用灰色 */
+}
+
+.section {
+    background: rgba(255,255,255,0.65);
+    border-radius: 12px;
+    padding: 12px;
+    margin-top: 12px;
+    font-size: 3.8vw;
+}
+
+@media (min-width: 768px) {
+    h1 { font-size: 36px; }
+    #result { font-size: 150px; }
+    button { font-size: 20px; }
+    .section { font-size: 18px; }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎉 公司年会抽奖 🎉</h1>
+
+<div id="result">?</div>
+
+<div class="buttons">
+    <button id="btnLucky"  onclick="startDraw('lucky')">幸运奖 ×25</button>
+    <button id="btnThird"  onclick="startDraw('third')"  disabled>三等奖 ×6</button>
+    <button id="btnSecond" onclick="startDraw('second')" disabled>二等奖 ×3</button>
+    <button id="btnFirst"  onclick="startDraw('first')"  disabled>一等奖 ×1</button>
+</div>
+
+<div class="section">🎁 幸运奖：<span id="luckyList">未抽</span></div>
+<div class="section">🥉 三等奖：<span id="thirdList">未抽</span></div>
+<div class="section">🥈 二等奖：<span id="secondList">未抽</span></div>
+<div class="section">🥇 一等奖：<span id="firstList">未抽</span></div>
+
+<script>
+// ===== 配置 =====
+const LIMIT = { lucky: 25, third: 6, second: 3, first: 1 };
+
+// ===== 数据池 =====
+const allNumbers = Array.from({ length: 30 }, (_, i) => i + 1);
+let luckyPool = [...allNumbers];
+let mainPool  = [...allNumbers];
+
+let resultMap = { lucky: [], third: [], second: [], first: [] };
+
+// ===== 状态 =====
+let rolling = false;
+let timer = null;
+let currentPrize = null;
+let currentPool = null;
+let currentButton = null;
+
+// ===== 工具 =====
+function randomPick(pool) {
+    return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ===== 开始抽奖 =====
+function startDraw(type) {
+    if (rolling) return;
+
+    if (resultMap[type].length >= LIMIT[type]) {
+        alert("该奖项已抽满！");
+        return;
+    }
+
+    rolling = true;
+    currentPrize = type;
+    currentPool = (type === 'lucky') ? luckyPool : mainPool;
+
+    currentButton = document.getElementById("btn" + capitalize(type));
+
+    // 👉 所有按钮禁用
+    document.querySelectorAll("button").forEach(b => b.disabled = true);
+
+    // 👉 当前按钮变红
+    currentButton.classList.add("running");
+
+    timer = setInterval(() => {
+        document.getElementById("result").innerText = randomPick(currentPool);
+    }, 80);
+
+    setTimeout(lockResult, 2000);
+}
+
+// ===== 锁定结果 =====
+function lockResult() {
+    clearInterval(timer);
+    rolling = false;
+
+    const num = Number(document.getElementById("result").innerText);
+    currentPool.splice(currentPool.indexOf(num), 1);
+
+    resultMap[currentPrize].push(num);
+    document.getElementById(currentPrize + "List").innerText =
+        resultMap[currentPrize].join("，");
+
+    // 当前按钮恢复颜色 / 禁用
+    currentButton.classList.remove("running");
+
+    // 如果该奖项抽满 → 永久禁用
+    if (resultMap[currentPrize].length === LIMIT[currentPrize]) {
+        currentButton.disabled = true;
+        unlockNext(currentPrize);
+    } else {
+        // 未抽满 → 重新启用当前按钮
+        currentButton.disabled = false;
+    }
+
+    // 其他按钮恢复（只解锁合法的）
+    restoreButtons();
+
+    currentPrize = null;
+    currentButton = null;
+}
+
+// ===== 恢复按钮状态 =====
+function restoreButtons() {
+    // 幸运奖抽满后，恢复三等奖按钮
+    if (resultMap.lucky.length >= LIMIT.lucky &&
+        resultMap.third.length < LIMIT.third) {
+        document.getElementById("btnThird").disabled = false;
+    }
+
+    // 三等奖抽满后，恢复二等奖按钮
+    if (resultMap.third.length >= LIMIT.third &&
+        resultMap.second.length < LIMIT.second) {
+        document.getElementById("btnSecond").disabled = false;
+    }
+
+    // 二等奖抽满后，恢复一等奖按钮
+    if (resultMap.second.length >= LIMIT.second &&
+        resultMap.first.length < LIMIT.first) {
+        document.getElementById("btnFirst").disabled = false;
+    }
+}
+
+// ===== 解锁下一级 =====
+function unlockNext(type) {
+    if (type === 'lucky')
+        document.getElementById("btnThird").disabled = false;
+    if (type === 'third')
+        document.getElementById("btnSecond").disabled = false;
+    if (type === 'second')
+        document.getElementById("btnFirst").disabled = false;
+}
+
+// ===== 工具 =====
+function capitalize(str) {
+    return str.charAt(0).toUpperCase() + str.slice(1);
+}
+</script>
+
+</body>
+</html>
